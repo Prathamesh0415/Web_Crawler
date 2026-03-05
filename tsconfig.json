@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "esnext", //latest js syntax (not ES5)
+    "module": "esnext", //latest modules import export
+    "strict": true, //strict type checking
+    "moduleResolution": "Node" //where to find the modules
+  },
+  "include": ["./src/**/*.ts"], //tetlls ts which files to compile
+  "exclude": ["node_modules"] //folders to ignore
+}
