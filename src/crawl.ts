@@ -94,11 +94,77 @@ export function extractPageData(html: string, pageURL: string): ExtractedPageDat
   };
 }
 
+async function getHTML(url: string): Promise<string>{
+    try{
+        const res = await fetch(url ,{
+            method: 'GET',
+            headers:{
+                'User-agent': 'BootCrawler/1.0'
+            }
+        })
+        if (res.status >= 400) {
+            console.error(`Error: Received HTTP status code ${res.status} from ${url}`);
+            return "";
+        }
+
+        const contentType = res.headers.get('content-type')
+        
+        if(!contentType || !contentType.includes("text/html")){
+            return ""
+        }
+
+        const htmlBody = await res.text()
+        console.log("Hello")
+        console.log(htmlBody)
+        return htmlBody
+    
+    }catch(error: any){
+        console.error(`Network error while fetching ${url}: ${error.message}`);
+        return "";
+    }
+}
+
+async function crawler(
+    baseUrl: string,
+    currentUrl: string = baseUrl,
+    pages: Record<string, number> = {}
+): Promise<Record<string, number>>{
+    const baseUrlObj = new URL(baseUrl)
+    const currentUrlObj = new URL(currentUrl)
+
+    if(baseUrlObj.hostname !== currentUrlObj.hostname){
+        return pages
+    }
+
+    const normalizedUrl = normalizeURL(currentUrl)
+
+    if(pages[normalizedUrl] > 0){
+        pages[normalizedUrl]++;
+        return pages;
+    }
+
+    pages[normalizedUrl] = 1
+    
+    console.log(`Crawling ${currentUrl}....\n`)
+    const htmlBody = await getHTML(currentUrl)
+    console.log(htmlBody)
+
+    const nextUrls = getURLsFromHTML(htmlBody, baseUrl)
+
+    for(const url of nextUrls){
+        pages = await crawler(baseUrl, url, pages)
+    }
+
+    return pages
+}
+
 export {
     getURLsFromHTML,
     getImagesFromHTML,
     normalizeURL,
     getHeadingFromHTML,
-    getFirstParagraphFromHTML
+    getFirstParagraphFromHTML,
+    getHTML,
+    crawler
 }
 
