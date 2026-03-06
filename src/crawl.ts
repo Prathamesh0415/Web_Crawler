@@ -1,6 +1,5 @@
 import { JSDOM } from "jsdom"
 
-
 export interface ExtractedPageData {
   url: string;
   heading: string;
