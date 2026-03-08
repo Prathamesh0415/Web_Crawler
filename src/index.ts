@@ -15,6 +15,7 @@ async function main(){
         process.exit(1);
     }
 
+    const baseURL = args[0];
     const maxConcurrency = parseInt(args[1], 10);
     const maxPages = parseInt(args[2], 10);
 
@@ -23,15 +24,17 @@ async function main(){
         process.exit(1);
     }
 
-    const baseURL = args[0]
-    console.log(`Starting crawling at: ${baseURL}`)
+    console.log(`Starting crawler at: ${baseURL}`);
+    console.log(`Max Concurrency: ${maxConcurrency}`);
+    console.log(`Max Pages: ${maxPages}\n`);
 
-    const pages = await crawlSiteAsync(baseURL, maxConcurrency, maxPages)
-
-    console.log("\n--- Crawl Complete! ---");
-    console.log(`Total unique pages found: ${Object.keys(pages).length}`);
-    console.log(pages);
-    process.exit(0)
+    const pages = await crawlSiteAsync(baseURL, maxConcurrency, maxPages);
+    
+    console.log("Finished crawling.");
+    const firstPage = Object.values(pages)[0];
+    if (firstPage) {
+        console.log(`First page record: ${firstPage["url"]} - ${firstPage["heading"]}`);
+    }
 }
 
 main()

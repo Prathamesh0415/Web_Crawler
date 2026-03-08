@@ -11,7 +11,7 @@ export interface ExtractedPageData {
 
 class ConcurrentCrawler {
     private baseUrl: string
-    private pages: Record<string, number>
+    private pages: Record<string, ExtractedPageData>
     private limit: ReturnType<typeof pLimit>
 
     private maxPages: number
@@ -33,8 +33,7 @@ class ConcurrentCrawler {
             return false;
         }
         
-        if(this.pages[normalizedUrl]){
-            this.pages[normalizedUrl]++
+        if(normalizedUrl in this.pages){
             return false
         }
 
@@ -44,7 +43,7 @@ class ConcurrentCrawler {
             return false;
         }
 
-        this.pages[normalizedUrl] = 1
+        this.pages[normalizedUrl] = {} as ExtractedPageData
         return true
     }
 
@@ -102,9 +101,11 @@ class ConcurrentCrawler {
     
         const htmlBody = await this.getHTML(url);
     
-        const nextUrls = getURLsFromHTML(htmlBody, this.baseUrl)
+        const pageData = extractPageData(htmlBody, url)
 
-        const crawlPromises = nextUrls.map(nextUrl => {
+        this.pages[normalizedUrl] = pageData
+
+        const crawlPromises = pageData.outgoing_links.map(nextUrl => {
             const promise = this.crawlPage(nextUrl)
             this.allTasks.add(promise)
             promise.finally(() => this.allTasks.delete(promise))
@@ -114,7 +115,7 @@ class ConcurrentCrawler {
         await Promise.all(crawlPromises)
     }
 
-    public async crawl(): Promise<Record<string, number>> {
+    public async crawl(): Promise<Record<string, ExtractedPageData>> {
         await this.crawlPage(this.baseUrl);
         return this.pages;
     }
@@ -274,7 +275,7 @@ async function crawlSiteAsync(
     baseUrl: string, 
     maxConcurrency: number, 
     maxPages: number
-): Promise<Record<string, number>> {
+): Promise<Record<string, ExtractedPageData>> {
     const crawler = new ConcurrentCrawler(baseUrl, maxConcurrency, maxPages);
     return await crawler.crawl();
 }
