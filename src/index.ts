@@ -1,4 +1,4 @@
-import { crawler, getHTML } from "./crawl";
+import { crawler, crawlSiteAsync, getHTML } from "./crawl";
 
 async function main(){
     const args = process.argv.slice(2)
@@ -18,8 +18,10 @@ async function main(){
     const baseURL = args[0]
     console.log(`Starting crawling at: ${baseURL}`)
 
-    await crawler(baseURL)
+    const pages = await crawlSiteAsync(baseURL, 3)
 
+    console.log("\n--- Crawl Complete! ---");
+    console.log(pages);
     process.exit(0)
 }
 

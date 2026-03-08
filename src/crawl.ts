@@ -1,4 +1,5 @@
 import { JSDOM } from "jsdom"
+import pLimit from "p-limit";
 
 export interface ExtractedPageData {
   url: string;
@@ -6,6 +7,90 @@ export interface ExtractedPageData {
   first_paragraph: string;
   outgoing_links: string[];
   image_urls: string[];
+}
+
+class ConcurrentCrawler {
+    private baseUrl: string
+    private pages: Record<string, number>
+    private limit: ReturnType<typeof pLimit>
+
+    constructor(baseUrl: string, maxConcurrency: number){
+        this.baseUrl = baseUrl
+        this.pages = {}
+        this.limit = pLimit(maxConcurrency)
+    }
+
+    private addPageVisit(normalizedUrl: string): boolean{
+        if(this.pages[normalizedUrl]){
+            this.pages[normalizedUrl]++
+            return false
+        }
+
+        this.pages[normalizedUrl] = 1
+        return true
+    }
+
+    private async getHTML(url: string): Promise<string>{
+        return this.limit(async() => {
+            try{
+                const res = await fetch(url ,{
+                    method: 'GET',
+                    headers:{
+                        'User-agent': 'BootCrawler/1.0'
+                    }
+                })
+                if (res.status >= 400) {
+                    console.error(`Error: Received HTTP status code ${res.status} from ${url}`);
+                    return "";
+                }
+
+                const contentType = res.headers.get('content-type')
+                
+                if(!contentType || !contentType.includes("text/html")){
+                    return ""
+                }
+
+                const htmlBody = await res.text()
+
+                return htmlBody
+    
+            }catch(error: any){
+                console.error(`Network error while fetching ${url}: ${error.message}`);
+                return "";
+            }
+        })
+    }
+
+    private async crawlPage(url: string): Promise<void>{
+        const baseUrl = new URL(this.baseUrl)
+        const currentUrl = new URL(url)
+
+        if (baseUrl.hostname !== currentUrl.hostname) {
+            return;
+        }
+
+        const normalizedUrl = normalizeURL(url);
+        const isFirstVisit = this.addPageVisit(normalizedUrl);
+    
+        if(!isFirstVisit){
+            return
+        }
+
+        console.log(`Crawling ${url}....`)
+    
+        const htmlBody = await this.getHTML(url);
+    
+        const nextUrls = getURLsFromHTML(htmlBody, this.baseUrl)
+
+        const crawlPromises = nextUrls.map(nextUrl => this.crawlPage(nextUrl))
+
+        await Promise.all(crawlPromises)
+    }
+
+    public async crawl(): Promise<Record<string, number>> {
+        await this.crawlPage(this.baseUrl);
+        return this.pages;
+    }
 }
 
 function normalizeURL(urlString: string): string{
@@ -158,6 +243,11 @@ async function crawler(
     return pages
 }
 
+async function crawlSiteAsync(baseURL: string, maxConcurrency: number = 5): Promise<Record<string, number>> {
+    const crawler = new ConcurrentCrawler(baseURL, maxConcurrency);
+    return await crawler.crawl();
+}
+
 export {
     getURLsFromHTML,
     getImagesFromHTML,
@@ -165,6 +255,8 @@ export {
     getHeadingFromHTML,
     getFirstParagraphFromHTML,
     getHTML,
-    crawler
+    crawler,
+    ConcurrentCrawler,
+    crawlSiteAsync
 }
 
