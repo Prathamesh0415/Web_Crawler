@@ -14,16 +14,34 @@ class ConcurrentCrawler {
     private pages: Record<string, number>
     private limit: ReturnType<typeof pLimit>
 
-    constructor(baseUrl: string, maxConcurrency: number){
+    private maxPages: number
+    private shouldStop: boolean
+    private allTasks: Set<Promise<void>>
+
+    constructor(baseUrl: string, maxConcurrency: number, maxPages: number){
         this.baseUrl = baseUrl
         this.pages = {}
         this.limit = pLimit(maxConcurrency)
+
+        this.maxPages = maxPages;
+        this.shouldStop = false;
+        this.allTasks = new Set();
     }
 
     private addPageVisit(normalizedUrl: string): boolean{
+        if (this.shouldStop) {
+            return false;
+        }
+        
         if(this.pages[normalizedUrl]){
             this.pages[normalizedUrl]++
             return false
+        }
+
+        if(Object.keys(this.pages).length >= this.maxPages){
+            this.shouldStop = true
+            console.log("Reached maximum number of pages to crawl.");
+            return false;
         }
 
         this.pages[normalizedUrl] = 1
@@ -62,6 +80,10 @@ class ConcurrentCrawler {
     }
 
     private async crawlPage(url: string): Promise<void>{
+        if (this.shouldStop) {
+            return;
+        }
+        
         const baseUrl = new URL(this.baseUrl)
         const currentUrl = new URL(url)
 
@@ -82,7 +104,12 @@ class ConcurrentCrawler {
     
         const nextUrls = getURLsFromHTML(htmlBody, this.baseUrl)
 
-        const crawlPromises = nextUrls.map(nextUrl => this.crawlPage(nextUrl))
+        const crawlPromises = nextUrls.map(nextUrl => {
+            const promise = this.crawlPage(nextUrl)
+            this.allTasks.add(promise)
+            promise.finally(() => this.allTasks.delete(promise))
+            return promise
+        })
 
         await Promise.all(crawlPromises)
     }
@@ -243,8 +270,12 @@ async function crawler(
     return pages
 }
 
-async function crawlSiteAsync(baseURL: string, maxConcurrency: number = 5): Promise<Record<string, number>> {
-    const crawler = new ConcurrentCrawler(baseURL, maxConcurrency);
+async function crawlSiteAsync(
+    baseUrl: string, 
+    maxConcurrency: number, 
+    maxPages: number
+): Promise<Record<string, number>> {
+    const crawler = new ConcurrentCrawler(baseUrl, maxConcurrency, maxPages);
     return await crawler.crawl();
 }
 
